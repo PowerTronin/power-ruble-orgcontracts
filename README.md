@@ -106,3 +106,7 @@ Jar output:
 ```text
 build/libs/power-ruble-orgcontracts-1.1.0.jar
 ```
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
