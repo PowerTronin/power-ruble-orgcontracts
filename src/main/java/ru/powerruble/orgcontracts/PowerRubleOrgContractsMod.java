@@ -494,25 +494,21 @@ public final class PowerRubleOrgContractsMod implements ModInitializer {
             player.getName().getString(),
             Registries.ITEM.getId(item).toString(),
             requiredAmount,
-            reward
+            reward,
+            (creator, escrow, amount) -> {
+                RubleState.TransferResult result = PowerRuble.api().transfer(
+                    source.getServer(), creator, escrow, null, amount, 0L, 0L
+                );
+                if (result == RubleState.TransferResult.NOT_ENOUGH_MONEY) {
+                    throw NOT_ENOUGH_MONEY.create();
+                }
+                if (result != RubleState.TransferResult.OK) {
+                    throw new SimpleCommandExceptionType(Text.literal("Could not create contract escrow.")).create();
+                }
+            }
         );
 
         PowerRuble.api().rememberAccountName(source.getServer(), contract.escrowAccountId(), "contract#" + contract.id() + " escrow");
-        RubleState.TransferResult transferResult = PowerRuble.api().transfer(
-            source.getServer(),
-            player.getUuid(),
-            contract.escrowAccountId(),
-            null,
-            reward,
-            0L,
-            0L
-        );
-        if (transferResult == RubleState.TransferResult.NOT_ENOUGH_MONEY) {
-            throw NOT_ENOUGH_MONEY.create();
-        }
-        if (transferResult != RubleState.TransferResult.OK) {
-            throw new SimpleCommandExceptionType(Text.literal("Could not create contract escrow.")).create();
-        }
 
         PowerRuble.api().addTransaction(
             source.getServer(),

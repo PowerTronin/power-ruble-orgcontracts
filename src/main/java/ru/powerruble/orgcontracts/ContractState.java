@@ -3,7 +3,6 @@ package ru.powerruble.orgcontracts;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -35,8 +34,8 @@ public final class ContractState extends PersistentState {
     private static final String ACCEPTED_ORGANIZATION_NAME_KEY = "acceptedOrganizationName";
     private static final String HISTORY_KEY = "history";
 
-    private int nextId = 1;
-    private final Map<Integer, Contract> contracts = new HashMap<>();
+    private final ContractBook book = new ContractBook();
+    private final Map<Integer, Contract> contracts = book.contracts;
 
     public static ContractState get(MinecraftServer server) {
         PersistentStateManager manager = server.getOverworld().getPersistentStateManager();
@@ -45,7 +44,7 @@ public final class ContractState extends PersistentState {
 
     public static ContractState fromNbt(NbtCompound nbt) {
         ContractState state = new ContractState();
-        state.nextId = Math.max(1, nbt.getInt(NEXT_ID_KEY));
+        state.book.nextId = Math.max(1, nbt.getInt(NEXT_ID_KEY));
         if (!nbt.contains(CONTRACTS_KEY, NbtElement.LIST_TYPE)) {
             return state;
         }
@@ -58,14 +57,14 @@ public final class ContractState extends PersistentState {
             }
 
             state.contracts.put(contract.id(), contract);
-            state.nextId = Math.max(state.nextId, contract.id() + 1);
+            state.book.nextId = Math.max(state.book.nextId, contract.id() + 1);
         }
         return state;
     }
 
     @Override
     public NbtCompound writeNbt(NbtCompound nbt) {
-        nbt.putInt(NEXT_ID_KEY, nextId);
+        nbt.putInt(NEXT_ID_KEY, book.nextId);
         NbtList contractsData = new NbtList();
         contracts.values().stream()
             .sorted(Comparator.comparingInt(Contract::id))
@@ -74,44 +73,25 @@ public final class ContractState extends PersistentState {
         return nbt;
     }
 
-    public Contract createItemDelivery(UUID creatorId, String creatorName, String itemId, long requiredAmount, long reward) {
-        int contractId = nextId++;
-        Contract contract = new Contract(
-            contractId,
-            UUID.randomUUID(),
-            creatorId,
-            creatorName,
-            ContractType.ITEM_DELIVERY,
-            ContractStatus.OPEN,
-            itemId,
-            requiredAmount,
-            0L,
-            reward,
-            Instant.now(),
-            Optional.empty(),
-            "",
-            List.of(Instant.now() + " created by " + creatorName + ": " + itemId + " x" + requiredAmount + " for " + reward)
-        );
-        contracts.put(contractId, contract);
+    <E extends Exception> Contract createItemDelivery(
+        UUID creatorId, String creatorName, String itemId, long requiredAmount, long reward,
+        ContractBook.EscrowReservation<E> reservation
+    ) throws E {
+        Contract contract = book.createItemDelivery(creatorId, creatorName, itemId, requiredAmount, reward, reservation);
         markDirty();
         return contract;
     }
 
     public Optional<Contract> getContract(int id) {
-        return Optional.ofNullable(contracts.get(id));
+        return book.getContract(id);
     }
 
     public List<Contract> allContracts() {
-        return contracts.values().stream()
-            .sorted(Comparator.comparingInt(Contract::id))
-            .toList();
+        return book.allContracts();
     }
 
     public long openContractsForCreator(UUID creatorId) {
-        return contracts.values().stream()
-            .filter(contract -> contract.creatorId().equals(creatorId))
-            .filter(contract -> contract.status() == ContractStatus.OPEN)
-            .count();
+        return book.openContractsForCreator(creatorId);
     }
 
     public long acceptedContractsForOrganization(UUID organizationId) {
